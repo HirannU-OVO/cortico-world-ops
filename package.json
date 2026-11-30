@@ -29,7 +29,7 @@
     "api": 6,
     "describe": "describe.json",
     "displayName": "大肥鱼工具箱",
-    "icon": "icon.svg",
+    "icon": "icon.png",
     "tags": [
       "unsafe",
       "internet",
@@ -51,6 +51,7 @@
     "describe.json",
     "README.md",
     "CHANGELOG.md",
+    "icon.png",
     "icon.svg",
     "LICENSE"
   ],
