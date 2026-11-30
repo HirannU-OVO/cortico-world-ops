@@ -1,27 +1,24 @@
 {
   "name": "cortico-world-ops",
-  "version": "0.2.4",
+  "version": "0.3.0",
+  "private": false,
   "type": "module",
   "description": "给 Coopanion 桌宠一套有界、可批量的本机操作工具：读、写、改写、查找、跑命令、看图与 Git 操作。所有输出封顶并带续读指针，失败返回结构化错误码而不是抛异常。",
   "license": "MIT",
   "author": "HirannU",
   "keywords": [
     "cortico-world",
-    "cortico",
-    "world",
     "ops",
-    "filesystem",
     "shell",
+    "filesystem",
     "powershell",
-    "agent-tools",
-    "token-economy"
+    "bash",
+    "cross-platform",
+    "agent-tools"
   ],
   "engines": {
     "node": ">=22"
   },
-  "os": [
-    "win32"
-  ],
   "main": "./src/index.ts",
   "scripts": {
     "check": "node scripts/check.mjs",
@@ -31,7 +28,7 @@
     "kind": "world",
     "api": 6,
     "describe": "describe.json",
-    "displayName": "本机操作",
+    "displayName": "大肥鱼工具箱",
     "icon": "icon.svg",
     "tags": [
       "unsafe",
@@ -40,11 +37,11 @@
     ],
     "locales": {
       "zh": {
-        "displayName": "本机操作",
+        "displayName": "大肥鱼工具箱",
         "description": "让桌宠真能干活：翻文件、改代码、跑命令、抓网页、看图——每一步都有边界，只在你让它做的时候才动，出错给错误码。"
       },
       "en": {
-        "displayName": "Local Ops",
+        "displayName": "大肥鱼工具箱",
         "description": "Gives the pet real hands: read and edit files, run commands, fetch pages, inspect images — every step bounded, nothing happens until you ask, failures come back as error codes."
       }
     }
