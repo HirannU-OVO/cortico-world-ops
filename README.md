@@ -34,7 +34,7 @@ Coopanion 桌宠 (大模型推理环境)
   │  调用 ops_* 工具 (单次调用或 ops_batch 批量执行)
   ▼
 cortico-world-ops (扩展核心调度层)
-  ├─ 安全防护：拒写系统核心目录 (%SystemRoot% / Program Files)
+  ├─ 安全防护：拒写系统核心目录（Win：%SystemRoot%/Program Files；macOS/Linux：/etc、/System 等）
   ├─ 缓冲与截断：字符与行数硬封顶，超限自动生成摘要并留存句柄
   └─ 失败规范化：输出结构化错误码 [err E_XXX] 与 [next] 续行引导
   ▼
@@ -63,12 +63,18 @@ pnpm add cortico-world-ops
 
 ### 方式三：本地开发
 
-用目录联接把仓库挂进扩展目录，改代码即时生效。下例中的 `<扩展目录>` 指 Coopanion 数据目录下的 `extensions` 文件夹：
+用目录联接 / 软链接把仓库挂进扩展目录，改代码即时生效。下例中的 `<扩展目录>` 指 Coopanion 数据目录下的 `extensions` 文件夹：
 
 ```powershell
+# Windows (PowerShell)
 New-Item -ItemType Junction `
   -Path   '<扩展目录>\local\cortico-world-ops' `
   -Target '<本仓库路径>'
+```
+
+```bash
+# macOS / Linux
+ln -s '<本仓库路径>' '<扩展目录>/local/cortico-world-ops'
 ```
 
 再在扩展目录的 `package.json` 里加一行并安装：
@@ -190,7 +196,7 @@ ops_patch{path:"D:\\x\\a.ts", edits:[
 |---|---|
 | `E_INPUT` | 参数不对 |
 | `E_READ` / `E_WRITE` | 读不到 / 写不进 |
-| `E_DENY` | 拒写系统目录（`%SystemRoot%`、`Program Files`） |
+| `E_DENY` | 拒写系统目录（Win `%SystemRoot%`/`Program Files`，macOS/Linux `/etc`/`/System` 等） |
 | `E_NOTFOUND` / `E_AMBIGUOUS` | 原文找不到（附最接近的文件行与首个差异位置）/ 原文不唯一 |
 | `E_CONFLICT` | `expectedRevision` 对不上：文件在读过之后变过，这次零写入 |
 | `E_OVERLAP` | `edits[]` 里两段的替换区间重叠，整批不改 |
@@ -246,15 +252,15 @@ ops_patch{path:"D:\\x\\a.ts", edits:[
 
 ### 环境提示词
 
-注入给模型的一段工具用法说明，写在扩展页「大肥鱼工具箱 · 环境提示词」里，可以直接改；改完即时生效。
+注入给模型的一段工具用法说明，写在扩展页「大肥鱼工具箱 · 环境提示词」里，支持 `{{os}}` / `{{shell}}` / `{{home}}` 模板变量，可以直接改；改完即时生效。
 
 ## 兼容性
 
 - Extension API：`world@6`（Coopanion 0.2.x / Cortico 同代接口）
 - Node 22+
 - `ops_sh`：Windows 默认 pwsh 7（回退 5.1），macOS / Linux 默认 bash（回退 `/bin/sh`）；面板「命令引擎」可显式指定，不支持的组合（如非 Windows 上选 `powershell`）会明确回 `E_SPAWN`
-- 实测口径：Windows 上长期实跑；macOS / Linux 由 `.github/workflows/test.yml` 在 `ubuntu-latest` / `macos-latest` 上跑整套 `npm test`（Node 22 与 24），尚未在真机长期跑
-- 无运行时依赖，只用 `node:fs` / `node:path` / `node:child_process`
+- 实测口径：Windows 上长期实跑；macOS / Linux 由 `.github/workflows/test.yml` 在 `ubuntu-latest` / `macos-latest` 上跑整套 `npm test`（Node 22 / 24 / 26），尚未在真机长期跑
+- 无运行时依赖，只用 Node 内置模块（`node:fs` / `node:path` / `node:child_process` / `node:crypto`）
 
 ## 常见排障
 

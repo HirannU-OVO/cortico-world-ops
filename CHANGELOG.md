@@ -15,28 +15,28 @@
 - **`ops_sh` 跨平台引擎**：面板 `sh.shell` 五挡位（`auto` / `pwsh` / `powershell` / `bash` / `sh`）——Windows 默认 pwsh 7（回退 5.1），macOS / Linux 默认 bash（回退 `/bin/sh`）；回执首行标出实际引擎；超时回 `E_TIMEOUT` 并杀整棵进程树（Windows `taskkill /t /f`，POSIX 独立进程组 `SIGKILL`）；PowerShell 家族走 `-EncodedCommand`，超长脚本落带 BOM 的临时 `.ps1`；POSIX 家族注入 `C.UTF-8` locale。
 - **系统目录写保护（分平台）**：新增导出表 `POSIX_DENIED_ROOTS` 与 `windowsDeniedRoots()`、纯函数 `isDeniedWriteTargetOn()`；边界按分隔符切（`/etc` 挡 `/etc/passwd`，`/etcx` 放行），`/usr/local`、`/opt/homebrew`、`/Users`、`/home`、`/tmp` 不受影响，macOS 比较忽略大小写。
 - **`ops_tree` / `ops_batch`**：`tree` 把符号链接与 Junction 标成 `🔗` 且不递归；`batch` 的子项逐个过 schema，支持 `$$1` 转义成字面量 `$1`，`edits[]` 与 `expectedRevision` 原样透传，总步数不再重复计入失败步。
-- **环境提示词模板变量**：注入 `ops.os` / `ops.shell` / `ops.home` 并在 `promptDocs.vars` 里声明，模型不用再试探平台、主目录与默认引擎。
-- **三平台 CI**：`.github/workflows/test.yml`，`ubuntu` / `macos` / `windows` × Node 22 / 24 / 26 跑 `npm run check` 与 `npm test`。
+- **环境提示词模板变量**：注入 `{{os}}` / `{{shell}}` / `{{home}}`（`envPromptVars()`）并在 `promptDocs.vars` 里声明，模型无需再试探当前平台、主目录与默认引擎。
+- **三平台 CI**：`.github/workflows/test.yml`，`ubuntu` / `macos` / `windows` × Node 22 / 24 / 26 自动跑 `npm run check` 与 `npm test`。
 
 ### 修复
 
 - `E_NOTFOUND` 给出最接近的文件原文行（行尾空格 `␠`、Tab `⇥`、孤立 CR `␍`）与首个差异的行列位置。
 - `ops_patch` 支持 CRLF 透明适配（用 LF 写的多行 `old` 能命中 CRLF 文件，替换后仍是 CRLF）；显式 `new: ""` 会标注「删除操作」，成功回执附带改动位置起 3 行预览。
-- `ops_find` 修掉第二页必空、带 `context` 时条数错乱的计数问题（命中序号与输出行彻底分离）。
-- `ops_read` 的读缓存键补上 `maxBytes`，写过同一个文件后主动失效；带 UTF-8 BOM 的文件在回显时剥掉 BOM 并注明（`revision` 仍按原始字节，CAS 语义不变）。
-- 超长错误回执也封顶（`max(阈值×1.5, 7200)` 字，保头保尾 + `[ref]` 转存），不再触发宿主 8000 字告警。
-- `ops_sh` 修 Windows PowerShell 5.1 的两个实测坑：`2>&1 | Select-Object` 之后 `$?` 变 False 导致整条命令被误判失败、stderr 被序列化成 `#< CLIXML …`；prelude 里手动同步 `[Environment]::CurrentDirectory`，`cd` 之后 `[IO.File]` 读相对路径才读得到。
-- `ops_sh` 的 `cwd` 先校验存在性与目录性（不再透传底层 spawn 错误）；`[effect unknown]` 只给可能改动的命令，纯只读检查不再误标。
-- `resolvePath()` 补 POSIX `$VAR` / `${VAR}` 展开（只在确有值时替换）；`git` 不在 PATH 时回可读错误而不是误报「不在仓库里」。
-- 测试自身的跨平台 bug：目录条目断言从「子串包含」改成「按行比较」，POSIX 上不再被 `sub/b.md` 绊倒。
+- `ops_find` 修复第二页必空、带 `context` 时条数错乱的计数问题（命中序号与输出行彻底分离）。
+- `ops_read` 缓存键补齐 `maxBytes`，写入同一文件后主动失效；带 UTF-8 BOM 的文件回显时剥掉 BOM 并注明（`revision` 仍按原始字节计算，CAS 语义不变）。
+- 超长错误回执同样封顶（`max(阈值×1.5, 7200)` 字，保头保尾 + `[ref]` 转存），不再触发宿主 8000 字告警。
+- `ops_sh` 修复 Windows PowerShell 5.1 实测坑：`2>&1 | Select-Object` 后 `$?` 变 False 误判失败、stderr 序列化成 `#< CLIXML …`；prelude 同步 `[Environment]::CurrentDirectory`，`cd` 后 `[IO.File]` 相对路径可用。
+- `ops_sh` 的 `cwd` 预检存在性与目录性（不再透传底层 spawn 错误）；`[effect unknown]` 仅标可能产生副作用的命令，纯只读检查不再误标。
+- `resolvePath()` 补充 POSIX `$VAR` / `${VAR}` 展开（只在确有值时替换）；`git` 不在 PATH 时返回可读错误，不再误报「不在仓库里」。
+- 修复跨平台测试断言：目录条目由子串匹配改为按行比较，避免 POSIX 上被 `sub/b.md` 误伤。
 
 ### 文档与元数据
 
-- 对外显示名统一为「大肥鱼工具箱」：`displayName` 与两个 locale、`World` 的 `label`、扩展页文档标题、日志前缀（`大肥鱼工具箱已就绪`）、README 标题与排障表。
-- `package.json` 去掉 `"os": ["win32"]`（全平台可装），显式 `"private": false`，`keywords` 收敛到 8 个且首个固定 `cortico-world`，`files` 只留 `src` / `describe.json` / `README.md` / `CHANGELOG.md` / `icon.svg` / `LICENSE`。
-- `describe.json` 的 11 个工具描述统一成「功能。当…时用；不要用于…」，`ops_sh` 去掉 Windows-only 口径，补齐 `edits[]` / `kind` / `includeHidden` / `expectedRevision` 等新参数。
-- README 按插件规范重排章序（标题+徽章 → 架构 → 安装 → 安全提醒 → 工具 → 配置 → 兼容性 → 排障 → 自检 → 鸣谢 → 许可证），标题下只放 npm 与 license 两个徽章，并补齐跨平台口径、`ops_fetch` 代理 / 证书排障、看图密钥的单一路径说法。
-- 环境提示词压进宿主 800 字预算（模板 721 字、渲染后 731 字）；新增 `.gitattributes`（`* text=auto eol=lf`）统一行尾；`notes/PLATFORM-AUDIT.md` 记录七项平台审计（不进 npm 包）。
+- 对外显示名统一为「大肥鱼工具箱」：`displayName` 与双语 locale、`World.label`、扩展页文档标题、就绪日志前缀（`大肥鱼工具箱已就绪`）、README 标题与排障表。
+- `package.json` 移除 `"os": ["win32"]`（全平台可装），显式 `"private": false`，`keywords` 收敛为 8 个且首个固定 `cortico-world`，`files` 仅保留发布必需文件。
+- `describe.json` 的 11 个工具描述统一为「功能。当…时用；不要用于…」格式，`ops_sh` 改为跨平台描述，补齐 `edits[]` / `kind` / `includeHidden` / `expectedRevision` 等参数。
+- README 按规范重排章节并补充跨平台安装（Junction / `ln -s`）、`ops_fetch` 代理/证书排障与 `OPS_VISION_KEY` 用法。
+- 环境提示词精简至宿主 800 字预算内；新增 `.gitattributes`（`* text=auto eol=lf`）统一仓库行尾。
 
 ## [0.2.4] - 2026-11-12
 
