@@ -28,17 +28,20 @@ export async function gitOp(args: Record<string, unknown>): Promise<string> {
   const maxRaw = Number(args.maxLines ?? 80);
   const maxLines = Number.isFinite(maxRaw) ? Math.min(Math.max(Math.trunc(maxRaw), 10), 400) : 80;
 
+  let gitMissing = false;
   const run = async (argv: string[]): Promise<GitRun> => {
     try {
       const { stdout } = await execFileAsync('git', argv, {
         cwd,
         timeout: 30_000,
         maxBuffer: 8 * 1024 * 1024,
-        windowsHide: true,
+        ...(process.platform === 'win32' ? { windowsHide: true } : {}),
       });
       return { code: 0, out: String(stdout ?? ''), errText: '' };
     } catch (e) {
-      const failure = e as { code?: number; stdout?: string; stderr?: string; message?: string };
+      const failure = e as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+      // ENOENT = PATH 里根本没有 git，这和「不是仓库」是两回事，得分开报
+      if (failure.code === 'ENOENT') gitMissing = true;
       return {
         code: typeof failure.code === 'number' ? failure.code : 1,
         out: String(failure.stdout ?? ''),
@@ -48,6 +51,15 @@ export async function gitOp(args: Record<string, unknown>): Promise<string> {
   };
 
   const inside = await run(['rev-parse', '--is-inside-work-tree']);
+  if (gitMissing) {
+    return err(
+      'E_GIT',
+      '找不到 git 可执行文件：PATH 里没有它',
+      process.platform === 'win32'
+        ? '装 Git for Windows 并确认勾了「加到 PATH」，或把 git.exe 所在目录加进 PATH'
+        : '装上 git（apt install git / brew install git），并确认 PATH 里有它',
+    );
+  }
   if (inside.code !== 0 || !inside.out.trim().startsWith('true')) {
     return err('E_GIT', `${cwd} 不在 git 仓库里`, '给一个仓库内路径，或先确认这里是不是代码目录');
   }

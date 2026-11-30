@@ -1,0 +1,7 @@
+# 仓库内统一 LF：Windows 编辑器和工具别把 CRLF 带进包。
+# （ops_patch / ops_read 本身有 CRLF 适配，但仓库自己不该混行尾。）
+* text=auto eol=lf
+
+# 二进制资源不参与文本转换
+*.png binary
+*.ico binary

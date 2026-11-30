@@ -12,11 +12,13 @@
  */
 import type { ConfigGroup, ConfigProperty } from 'cortico/core/config-schema.ts';
 
+import type { ShellMode } from './shell.ts';
+
 export interface OpsConfig {
   enabled?: boolean;
   read?: { lines?: number; bytes?: number };
   find?: { maxResults?: number };
-  sh?: { head?: number; tail?: number };
+  sh?: { head?: number; tail?: number; shell?: string };
   fetch?: { chars?: number };
   result?: { stashAt?: number; page?: number };
   image?: {
@@ -36,6 +38,8 @@ export interface OpsLimits {
   findResults: number;
   shHead: number;
   shTail: number;
+  /** ops_sh 用哪个引擎跑（auto 按平台挑：Windows 优先 pwsh，macOS/Linux 优先 bash）。 */
+  shShell: ShellMode;
   fetchChars: number;
   stashAt: number;
   resultPage: number;
@@ -126,6 +130,19 @@ export const CONFIG_ITEMS: readonly ItemDef[] = [
     },
   },
   {
+    path: 'sh.shell',
+    fallback: 'auto',
+    schema: {
+      type: 'string',
+      enum: ['auto', 'pwsh', 'powershell', 'bash', 'sh'],
+      title: '命令引擎',
+      description:
+        '默认 auto（Windows 优先 pwsh 7 / 回退 5.1，macOS/Linux 优先 bash / 回退 sh）；'
+        + '其余选项为强制指定引擎，找不到会报 E_SPAWN。',
+      ...hot,
+    },
+  },
+  {
     path: 'fetch.chars',
     fallback: 3_500,
     schema: {
@@ -190,7 +207,7 @@ export const CONFIG_ITEMS: readonly ItemDef[] = [
     schema: {
       type: 'string',
       title: '看图密钥',
-      description: '看图接口的 API 密钥，以 Bearer 方式携带；不想把密钥写进配置文件就留空，改用环境变量 OPS_VISION_KEY。本地服务可不填。',
+      description: '看图接口的密钥，以 Bearer 方式携带；用本地服务（比如 Ollama）就不用填。',
     },
   },
   {
@@ -276,6 +293,20 @@ const clamp = (v: unknown, lo: number, hi: number, fallback: number): number => 
   return Math.min(Math.max(Math.trunc(n), lo), hi);
 };
 
+/** 引擎挡位：认不出的一律回 auto，坏值不该把 ops_sh 卡死。 */
+function resolveShellMode(raw: unknown): ShellMode {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  switch (value) {
+    case 'pwsh':
+    case 'powershell':
+    case 'bash':
+    case 'sh':
+      return value;
+    default:
+      return 'auto';
+  }
+}
+
 /** 从活配置读出生效限制；越界一律夹紧，坏值回落默认。 */
 export function resolveLimits(cfg: OpsConfig | undefined): OpsLimits {
   const c = cfg ?? {};
@@ -286,6 +317,7 @@ export function resolveLimits(cfg: OpsConfig | undefined): OpsLimits {
     findResults: clamp(c.find?.maxResults, 5, 500, defaultOf('find.maxResults')),
     shHead: clamp(c.sh?.head, 10, 300, defaultOf('sh.head')),
     shTail: clamp(c.sh?.tail, 5, 100, defaultOf('sh.tail')),
+    shShell: resolveShellMode(c.sh?.shell),
     fetchChars: clamp(c.fetch?.chars, 500, 30_000, defaultOf('fetch.chars')),
     stashAt: clamp(c.result?.stashAt, 1_000, 20_000, defaultOf('result.stashAt')),
     resultPage: clamp(c.result?.page, 500, 12_000, defaultOf('result.page')),
@@ -327,8 +359,8 @@ export function opsConfigGroups(): ConfigGroup[] {
     group(
       'ops-shell',
       '命令与抓网页',
-      '控制 ops_sh / ops_fetch 的输出长度：报错信息通常在末尾，留尾太小会看不到。',
-      ['sh.head', 'sh.tail', 'fetch.chars'],
+      '控制 ops_sh 用哪个 shell 引擎、输出留多少行，以及 ops_fetch 的正文长度：报错信息通常在末尾，留尾太小会看不到。',
+      ['sh.shell', 'sh.head', 'sh.tail', 'fetch.chars'],
     ),
     group(
       'ops-result',

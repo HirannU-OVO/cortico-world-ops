@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "ops_read",
-      "description": "读文本文件，带行号、按字节封顶；二进制文件直接拒绝（E_BINARY）。同一范围第二次读且文件没变，只回 unchanged；要大文件的一段就给 offset/limit。",
+      "description": "读文本文件，带行号，按行数与字节双封顶；同一范围内容没变时只回 unchanged。当你已经知道文件路径、要确认原文或改前核对时用；不要用于按关键词搜内容（用 ops_find），也不要用它读二进制文件（会回 E_BINARY）。",
       "tags": [
         "read"
       ],
@@ -38,7 +38,7 @@
     },
     {
       "name": "ops_write",
-      "description": "写文本文件。mode 默认 overwrite（覆盖），append 追加；目录不存在会自动建。",
+      "description": "整份写入或追加，自动建父目录，拒写系统目录，落盘是原子的（临时文件 + rename）。当你要新建文件、或整份内容重写时用；只改一处不要用它（用 ops_patch），也别拿它改系统目录。",
       "tags": [
         "write"
       ],
@@ -61,6 +61,10 @@
               "append"
             ],
             "description": "可选，默认 overwrite"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "description": "可选，CAS：填上一次 ops_read 拿到的 revision；文件已经变过就回 E_CONFLICT，不写入"
           }
         },
         "required": [
@@ -71,7 +75,7 @@
     },
     {
       "name": "ops_patch",
-      "description": "把文件里一段原文替换成新文。old 必须在文件里唯一出现，否则报 E_AMBIGUOUS；确实要全换就 all=true。改代码优先用它，别整份重写。",
+      "description": "把一段或几段原文精确替换成新文：单段用 old/new，多段用 edits[]，全部预检通过才一次性原子落盘。当你已经从 ops_read 看清原文、只改局部时用；不要用于整份重写（用 ops_write）；old 不唯一时先补足上下文再改。",
       "tags": [
         "write"
       ],
@@ -85,7 +89,7 @@
           },
           "old": {
             "type": "string",
-            "description": "要替换掉的原文，必须逐字一致"
+            "description": "要替换掉的原文，必须逐字一致（与 edits 二选一；这一项和 new 成对出现）"
           },
           "new": {
             "type": "string",
@@ -94,18 +98,46 @@
           "all": {
             "type": "boolean",
             "description": "可选，把所有出现处都换掉"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "description": "可选，CAS：把上一次 ops_read 拿到的那串 revision 填进来；文件已经变过就回 E_CONFLICT，且一个字节都不写"
+          },
+          "edits": {
+            "type": "array",
+            "description": "一次改多处：每项 {old,new,all?}，全部预检通过才一次性原子落盘；任一段找不到、不唯一、或两段区间重叠（E_OVERLAP）都整批不改。与 old/new 二选一",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "old": {
+                  "type": "string",
+                  "description": "要替换掉的原文，必须逐字一致"
+                },
+                "new": {
+                  "type": "string",
+                  "description": "替换成的新文；空串表示删除这段"
+                },
+                "all": {
+                  "type": "boolean",
+                  "description": "可选，把这一项在所有出现处都换掉"
+                }
+              },
+              "required": [
+                "old",
+                "new"
+              ]
+            }
           }
         },
         "required": [
-          "path",
-          "old",
-          "new"
+          "path"
         ]
       }
     },
     {
       "name": "ops_find",
-      "description": "找文件或找内容。mode=files 按 glob 列文件；mode=content 按正则搜内容，可用 context 直接带前后几行。结果是分页的，拿 nextCursor 接着翻；被截断时会明说不是全部。",
+      "description": "找文件/找目录/找内容，结果是分页的。当你只知道关键词或文件名、不知道路径时用；已经知道路径只是想看内容就别搜（直接 ops_read）。`mode=files` 时 `kind` 可选 `file` / `directory` / `all`；有跳过（隐藏项、无权限目录、超大文件）时回执会明说不是全部。",
       "tags": [
         "read"
       ],
@@ -155,6 +187,19 @@
           "since": {
             "type": "string",
             "description": "可选，只看这个时间之后改动过的文件：30m / 2h / 1d / 7d 或 ISO 时间"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "directory",
+              "all"
+            ],
+            "description": "可选，mode=files 时列什么：file（默认，只列文件）/ directory（只列目录）/ all（两者都列）"
+          },
+          "includeHidden": {
+            "type": "boolean",
+            "description": "可选，是否连点开头的隐藏文件/目录一起找（默认 false；node_modules / .git 等依赖缓存目录始终跳过）"
           }
         },
         "required": [
@@ -164,7 +209,7 @@
     },
     {
       "name": "ops_tree",
-      "description": "看目录结构：只列到指定深度，超出就折起来并说还剩多少项。摸清一个项目先用它，别一上来 glob 一屏文件。",
+      "description": "按深度列目录结构，自动跳过依赖与缓存目录，符号链接只标不跟。当你刚进一个陌生项目、要看整体结构时用；要精确定位某个文件或某段代码时不要用它（用 ops_find）。",
       "tags": [
         "read"
       ],
@@ -192,7 +237,7 @@
     },
     {
       "name": "ops_git",
-      "description": "看仓库或提交改动：mode=status/diff/log 只读；add/commit/push 会写仓库——commit 必须给 message，add 的路径必须在仓库内，push 会先打印将推的分支与远端。",
+      "description": "查看仓库状态/差异/日志，或执行 add / commit / push。当你要复查自己改了什么、或用户明确要求提交时用；用户没说要 push 就不要 push，也别用它代替读文件。",
       "tags": [
         "read"
       ],
@@ -245,7 +290,7 @@
     },
     {
       "name": "ops_fetch",
-      "description": "抓网页或接口，HTML 剥成正文、JSON 自动格式化，正文按字符封顶。要登录或全靠 JS 渲染的页面可能抓到空壳。",
+      "description": "抓网页或 HTTP 接口：HTML 剥成正文、JSON 自动格式化，并按字符封顶。当需要外部资料、或用户给了链接时用；不要用于需要登录态、或必须执行 JS 才能出内容的页面。",
       "tags": [
         "read"
       ],
@@ -296,7 +341,7 @@
     },
     {
       "name": "ops_sh",
-      "description": "在本机跑一条 PowerShell 命令或 .ps1，返回 stdout/stderr/退出码。输出留头 80 行 + 尾 30 行；长脚本先 ops_write 写成 .ps1 再给 scriptPath，省掉多层转义。",
+      "description": "在本机跑一条 shell 命令或脚本（Windows 默认 PowerShell，macOS/Linux 默认 bash/sh），返回 stdout/stderr/退出码，回执首行标出所用引擎（如「退出码 0（pwsh 7.7）」）。当要跑构建、测试、版本检查这类命令时用；纯文件读写不要绕它（用 ops_read / ops_write）。引擎由面板「命令引擎」决定：默认 auto（Windows 优先 pwsh 7 / 回退 5.1，macOS/Linux 优先 bash / 回退 sh）。输出按面板的行数留头留尾；超时回 E_TIMEOUT 并杀掉整棵进程树，超时前已收到的输出会带回来。长脚本先 ops_write 写成 .ps1 / .sh 再给 scriptPath，省掉多层转义。",
       "tags": [
         "write"
       ],
@@ -306,19 +351,19 @@
         "properties": {
           "command": {
             "type": "string",
-            "description": "PowerShell 命令（和 scriptPath 二选一）"
+            "description": "shell 命令（和 scriptPath 二选一）"
           },
           "scriptPath": {
             "type": "string",
-            "description": "可选，.ps1 绝对路径；给了就忽略 command"
+            "description": "可选，脚本绝对路径（.ps1 / .sh）；给了就忽略 command"
           },
           "cwd": {
             "type": "string",
-            "description": "可选，工作目录"
+            "description": "可选，工作目录绝对路径；不存在或不是目录直接回 E_PATH（不透传底层 spawn 错误）"
           },
           "timeoutMs": {
             "type": "integer",
-            "description": "可选，超时毫秒，默认 60000，上限 300000"
+            "description": "可选，超时毫秒，默认 60000，上限 300000；到点回 E_TIMEOUT 并杀掉整棵进程树"
           },
           "filter": {
             "type": "string",
@@ -334,7 +379,7 @@
     },
     {
       "name": "ops_batch",
-      "description": "一轮里顺序做多件事：找 / 读 / 改 / 写 / 跑命令（执行顺序 finds → reads → patches → writes → shells）。reads 里用 from 引用某个 finds 的结果路径；字符串里可用 $1 / $prev 引用唯一路径。",
+      "description": "一轮里按 finds → reads → patches → writes → shells 顺序做多件事，省掉多次往返。当你有 3 件以上互不依赖的小活（多文件读、多文件改、跑一条命令）时用；只做一件事不要用它，后一步要依赖前一步结果时也拆开写；`reads[].from` 可直接引用某个 finds 的产出，字符串参数里 `$1` / `$prev` 换成该步路径（`$$1` 表示字面量 `$1`），`patches[]` / `writes[]` 可带 `edits[]` 与 `expectedRevision`。",
       "tags": [
         "read",
         "write"
@@ -472,7 +517,7 @@
     },
     {
       "name": "ops_image",
-      "description": "读本机图片文件（jpg/png/gif/bmp/webp），字节随回执附上；面板配了看图模型时回执还会带 [vision] 文字描述。张数与大小上限可在面板「看图」分组调整。",
+      "description": "读本机图片文件（jpg/png/gif/bmp/webp）并把字节随回执附上；面板配了看图模型时还回 [vision] 文字描述。当用户给了本地图片路径、要你看图时用；不要用它读非图片文件（会回 E_MIME）。",
       "tags": [
         "read"
       ],
@@ -492,14 +537,12 @@
             "description": "可选，多张图片的绝对路径数组（最多 6 个）；和 path 同时给时会合并去重"
           }
         },
-        "required": [
-          "path"
-        ]
+        "required": []
       }
     },
     {
       "name": "ops_result",
-      "description": "取回被转存的长回执。回执里出现 [ref xxx] 且你要中间那段时用它，offset 从 0 起；不取也不影响继续干活。",
+      "description": "取回被转存的长回执（按 offset 分页）。当回执里出现 [ref xxx] 而你确实需要中间那段时用；不需要细节就别取，重复取全文只会把上下文撑大。",
       "tags": [
         "read"
       ],

@@ -4,27 +4,19 @@
  * 唯一的事实来源是 describe.json：发给模型的 schema 和这里派发的名字必须完全一致，
  * 所以不手写第二份声明，改为启动时校验覆盖率（见 assertCoverage）。
  */
-import { readFileSync } from 'node:fs';
-
 import type { ToolDef, ToolOutcome, ToolSpec } from 'cortico/core/types.ts';
 
+import { validateArgs } from './args.ts';
 import { resolveLimits, type OpsConfig, type OpsLimits } from './config.ts';
+import { loadDescribe, type OpsDescribe } from './describe.ts';
 import { gitOp } from './git.ts';
 import { imageOp } from './image.ts';
 import { fetchUrl } from './net.ts';
 import { Ops } from './ops.ts';
 import { readStashed, summarizeIfLong } from './results.ts';
 
-export interface OpsDescribe {
-  tools: ToolSpec[];
-  events: unknown[];
-}
-
-/** 从包根读 describe.json（不依赖 import 断言，任何宿主都能跑）。 */
-export function loadDescribe(): OpsDescribe {
-  const file = new URL('../describe.json', import.meta.url);
-  return JSON.parse(readFileSync(file, 'utf8')) as OpsDescribe;
-}
+export type { OpsDescribe };
+export { loadDescribe };
 
 type Handler = (args: Record<string, unknown>) => Promise<string | ToolOutcome> | string | ToolOutcome;
 
@@ -68,6 +60,10 @@ export function buildTools(ops: Ops, decls: readonly ToolSpec[], cfg?: OpsConfig
       parameters: decl.parameters,
       handler: async (args: Record<string, unknown>) => {
         if (!handler) return `[err E_UNWIRED] ${decl.name} 没有实现`;
+        // 先按 describe.json 校验：缺必填、错传名（如 new_string）、类型不对一律 E_INPUT，
+        // 不把坏参数带进实现里——那里会把 undefined 静默当成空串。
+        const guard = validateArgs(decl.name, args ?? {});
+        if (guard) return guard;
         try {
           const out = await handler(args ?? {});
           // 长回执转存 + 摘要：历史里只留头尾，细节按需用 ops_result 取。

@@ -80,3 +80,13 @@ export function revision(text: string): string {
   }
   return (h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).slice(0, 12);
 }
+
+/** 把看不见的空白显形：行尾空格标成 ␠、Tab 标成 ⇥、CR 标成 ␍、换行标成 ⏎。错配诊断靠它。 */
+export function visualizeWhitespace(text: string): string {
+  const shown = String(text ?? '')
+    .replace(/\r/g, '␍')
+    .replace(/\t/g, '⇥')
+    .replace(/\n/g, '⏎');
+  if (shown === ' ') return '␠';
+  return shown.replace(/ +$/g, (run) => '␠'.repeat(run.length));
+}

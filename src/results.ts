@@ -69,9 +69,30 @@ export const STASH_THRESHOLD = 4_000;
 const HEAD_CHARS = 1_200;
 const TAIL_CHARS = 400;
 
-/** 长回执 → 摘要 + 引用；短回执原样返回。 */
+/** 错误回执的长度下限：再短也别压缩，堆栈和诊断比字数重要。 */
+const ERR_CAP_FLOOR = 7_200;
+
+/**
+ * 长回执 → 摘要 + 引用；短回执原样返回。
+ *
+ * 错误回执以前完全不压缩，`stdout(6000) + stderr(6000)` 会撑爆宿主 8000 字上限
+ * （core.log 里那条「工具回执过长」就是这么来的）。现在 [err 也封顶，但保头保尾：
+ * 首行错误码 + stderr 末尾 + 截断正文，完整版转存到 [ref]。
+ */
 export function summarizeIfLong(text: string, tool: string, threshold = STASH_THRESHOLD): string {
-  if (text.length <= threshold || text.startsWith('[err')) return text;
+  if (text.startsWith('[err')) {
+    const cap = Math.max(threshold * 1.5, ERR_CAP_FLOOR);
+    if (text.length <= cap) return text;
+    const ref = stash(text, tool);
+    return [
+      `[err-summary] 错误回执 ${text.length} 字，全文已存为 [ref ${ref}]`,
+      text.slice(0, 1_500),
+      `…（中间省略 ${text.length - 3_000} 字）…`,
+      text.slice(-1_500),
+      `[next] 要中间部分就 ops_result{ref:"${ref}", offset:1500}`,
+    ].join('\n');
+  }
+  if (text.length <= threshold) return text;
   const ref = stash(text, tool);
   const head = text.slice(0, HEAD_CHARS);
   const tail = text.slice(-TAIL_CHARS);

@@ -1,0 +1,26 @@
+name: test
+
+# 三平台 × Node 22/24/26：Windows 上有真机长期实测，macOS / Linux 的 bash / sh 路径靠这里兜底
+# （README「兼容性 · 实测口径」写的就是这条）。用例里的 PowerShell / POSIX 专属断言按
+# process.platform 分支，跳过的那几条会打印跳过原因，不静默通过。
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24, 26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # 静态自检单独一步：describe.json ↔ 实现不一致时能一眼看出是哪类问题
+      - run: npm run check
+      # 与本地同一条命令：自检 + 行为断言（含跨平台分支）
+      - run: npm test
